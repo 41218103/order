@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智慧掃碼點餐系統</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <style>
+        :root { --primary: #e67e22; --secondary: #2ecc71; --dark: #2c3e50; }
+        body { font-family: "Microsoft JhengHei", sans-serif; background: #f8f9fa; margin: 0; padding: 20px; }
+        .layout { display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; }
+        .card { background: white; border-radius: 12px; padding: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); width: 350px; }
+        h2 { color: var(--dark); border-left: 5px solid var(--primary); padding-left: 10px; margin-top: 0; }
+        
+        /* 菜單樣式 */
+        .item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #eee; }
+        .btn { border: none; padding: 8px 15px; border-radius: 6px; cursor: pointer; transition: 0.2s; }
+        .btn-add { background: var(--primary); color: white; }
+        .btn-submit { background: var(--secondary); color: white; width: 100%; margin-top: 15px; font-weight: bold; }
+        
+        /* 員工端樣式 */
+        .qr-area { text-align: center; background: #fff; padding: 15px; border: 2px dashed #ccc; margin-bottom: 20px; }
+        #qrcode { display: inline-block; margin-top: 10px; }
+        .order-tag { background: #fff3cd; border-left: 4px solid #ffc107; padding: 10px; margin-bottom: 10px; font-size: 14px; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+<h1 style="text-align:center; color: var(--dark);">智能餐飲管理展示</h1>
+
+<div class="layout">
+    
+    <div class="card" id="customer-view">
+        <h2>🍽️ 顧客點餐頁面</h2>
+        <div class="menu">
+            <div class="item"><span>經典牛肉堡 $180</span><button class="btn btn-add" onclick="add(180,'牛肉堡')">點餐</button></div>
+            <div class="item"><span>黃金脆薯 $60</span><button class="btn btn-add" onclick="add(60,'脆薯')">點餐</button></div>
+            <div class="item"><span>冰鎮紅茶 $40</span><button class="btn btn-add" onclick="add(40,'紅茶')">點餐</button></div>
+        </div>
+        
+        <div style="margin-top:20px; background:#f1f1f1; padding:10px; border-radius:8px;">
+            <strong>我的清單：</strong>
+            <ul id="cart-items" style="font-size:14px; padding-left:20px;"></ul>
+            <p>總計：$<span id="total">0</span></p>
+            <button class="btn btn-submit" onclick="sendOrder()">送出訂單</button>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>⚙️ 員工/後台管理</h2>
+        
+        <div class="qr-area">
+            <strong>1. 生成桌號 QR Code</strong><br>
+            <small>掃描下方條碼即可點餐</small>
+            <div id="qrcode"></div>
+        </div>
+
+        <div style="margin-bottom:15px;">
+            <button class="btn" onclick="showDept('kitchen')">👨‍🍳 廚房</button>
+            <button class="btn" onclick="showDept('waiter')">🏃 外場</button>
+        </div>
+
+        <div id="kitchen-dept">
+            <strong>【廚房待製作】</strong>
+            <div id="k-list"></div>
+        </div>
+
+        <div id="waiter-dept" class="hidden">
+            <strong>【外場待送餐】</strong>
+            <div id="w-list"></div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    // --- 初始化 QR Code ---
+    // 在現實中，這裡會放你的點餐網址
+    var qrcode = new QRCode(document.getElementById("qrcode"), {
+        text: window.location.href, // 自動抓取目前的網頁網址
+        width: 128,
+        height: 128
+    });
+
+    let cart = [];
+    let allOrders = [];
+
+    // --- 顧客端邏輯 ---
+    function add(price, name) {
+        cart.push({name, price});
+        renderCart();
+    }
+
+    function renderCart() {
+        const list = document.getElementById('cart-items');
+        list.innerHTML = cart.map(i => `<li>${i.name} $${i.price}</li>`).join('');
+        document.getElementById('total').innerText = cart.reduce((s, i) => s + i.price, 0);
+    }
+
+    function sendOrder() {
+        if(cart.length === 0) return;
+        const order = {
+            id: Math.floor(Math.random()*9000) + 1000,
+            content: cart.map(i => i.name).join(', '),
+            status: 'cooking'
+        };
+        allOrders.push(order);
+        cart = [];
+        renderCart();
+        refreshBackend();
+        alert("訂單已送出！單號：" + order.id);
+    }
+
+    // --- 員工端邏輯 ---
+    function showDept(dept) {
+        document.getElementById('kitchen-dept').classList.toggle('hidden', dept !== 'kitchen');
+        document.getElementById('waiter-dept').classList.toggle('hidden', dept !== 'waiter');
+    }
+
+    function refreshBackend() {
+        const kList = document.getElementById('k-list');
+        const wList = document.getElementById('w-list');
+
+        kList.innerHTML = allOrders.filter(o => o.status === 'cooking').map(o => `
+            <div class="order-tag">
+                #${o.id} - ${o.content}
+                <br><button onclick="update('${o.id}', 'ready')" style="margin-top:5px">製作完成</button>
+            </div>
+        `).join('');
+
+        wList.innerHTML = allOrders.filter(o => o.status === 'ready').map(o => `
+            <div class="order-tag" style="border-left-color: #2ecc71">
+                #${o.id} - 待送餐
+                <br><button onclick="update('${o.id}', 'done')" style="margin-top:5px">確認送達</button>
+            </div>
+        `).join('');
+    }
+
+    function update(id, status) {
+        const order = allOrders.find(o => o.id == id);
+        if(order) {
+            order.status = status;
+            refreshBackend();
+        }
+    }
+</script>
+
+</body>
+</html>
